@@ -6,7 +6,7 @@
 - 用于本地管理dns和tunnel资源
 - 使用本地 JSON 缓存，默认优先读取缓存，减少重复网络请求
 - 所有网络操作都在后台线程执行，避免阻塞 GTK 主线程
-
+![1](1.png)
 ## 运行
 
 系统需要安装：
@@ -19,6 +19,7 @@
 ```bash
 python3 app.py
 ```
+安装desktop `bash install_desktop.sh`
 
 首次打开后，点击右上角 `Settings` 填入：
 

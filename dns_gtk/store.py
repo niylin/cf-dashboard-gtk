@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import threading
 import time
 from copy import deepcopy
@@ -35,6 +36,90 @@ DEFAULT_STATE: dict[str, Any] = {
     },
     "logs": [],
 }
+
+
+class AccountRegistry:
+    def __init__(self, base_dir: Path) -> None:
+        self.base_dir = base_dir
+        self.path = base_dir / "accounts.json"
+        self.legacy_state_path = base_dir / "state.json"
+        self.data: dict[str, Any] = {}
+        self.data = self._load()
+
+    def _load(self) -> dict[str, Any]:
+        self.base_dir.mkdir(parents=True, exist_ok=True)
+        if self.path.exists():
+            with self.path.open("r", encoding="utf-8") as handle:
+                data = json.load(handle)
+        else:
+            data = {"current_account": "default", "accounts": []}
+
+        accounts = data.get("accounts") or []
+        if not accounts:
+            accounts = [{"name": "default", "data_dir": "accounts/default"}]
+            data["accounts"] = accounts
+        if not data.get("current_account"):
+            data["current_account"] = accounts[0]["name"]
+
+        self.data = data
+        self._ensure_account_dirs(data)
+        self._migrate_legacy_state(data)
+        self._save(data)
+        return data
+
+    def _ensure_account_dirs(self, data: dict[str, Any]) -> None:
+        for account in data.get("accounts", []):
+            self.account_dir(account["name"]).mkdir(parents=True, exist_ok=True)
+
+    def _migrate_legacy_state(self, data: dict[str, Any]) -> None:
+        if not self.legacy_state_path.exists():
+            return
+        current_state = self.state_path(data.get("current_account", "default"))
+        if not current_state.exists():
+            current_state.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(self.legacy_state_path, current_state)
+
+    def _save(self, data: dict[str, Any] | None = None) -> None:
+        payload = data if data is not None else self.data
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with self.path.open("w", encoding="utf-8") as handle:
+            json.dump(payload, handle, indent=2, ensure_ascii=False)
+
+    def accounts(self) -> list[dict[str, str]]:
+        return deepcopy(self.data["accounts"])
+
+    def current_account(self) -> str:
+        return str(self.data["current_account"])
+
+    def state_path(self, name: str | None = None) -> Path:
+        return self.account_dir(name or self.current_account()) / "state.json"
+
+    def account_dir(self, name: str) -> Path:
+        account = self._find_account(name)
+        if account:
+            return self.base_dir / account["data_dir"]
+        return self.base_dir / "accounts" / self._safe_name(name)
+
+    def switch(self, name: str) -> None:
+        account_name = name.strip() or "default"
+        if not self._find_account(account_name):
+            self.data["accounts"].append(
+                {
+                    "name": account_name,
+                    "data_dir": f"accounts/{self._safe_name(account_name)}",
+                }
+            )
+        self.data["current_account"] = account_name
+        self.account_dir(account_name).mkdir(parents=True, exist_ok=True)
+        self._save()
+
+    def _find_account(self, name: str) -> dict[str, str] | None:
+        return next((item for item in self.data["accounts"] if item["name"] == name), None)
+
+    @staticmethod
+    def _safe_name(name: str) -> str:
+        safe = "".join(char if char.isalnum() or char in "-_" else "_" for char in name.strip())
+        return safe or "default"
 
 
 class AppStore:

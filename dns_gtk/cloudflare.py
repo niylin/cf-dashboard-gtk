@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ipaddress
 import json
 import urllib.error
 import urllib.parse
@@ -117,11 +118,16 @@ class CloudflareClient:
             "connections": connections.get("result", []),
         }
 
+    def delete_tunnel(self, tunnel_id: str) -> None:
+        if not self.account_id:
+            raise CloudflareError("Cloudflare Account ID is required for tunnels.")
+        self._request("DELETE", f"/accounts/{self.account_id}/cfd_tunnel/{tunnel_id}")
+
     def sync_ddns(
         self,
         domain: str,
-        ipv4: str,
-        ipv6: str,
+        ipv4: str | None,
+        ipv6: str | None,
         zones: list[dict[str, Any]],
     ) -> list[str]:
         if not domain:
@@ -137,9 +143,9 @@ class CloudflareClient:
         )["result"]
         messages: list[str] = []
 
-        if ipv4 and "." in ipv4:
+        if ipv4 and self._is_ip_version(ipv4, 4):
             messages.extend(self._upsert_record(zone["id"], domain, "A", ipv4, existing))
-        if ipv6 and ":" in ipv6:
+        if ipv6 and self._is_ip_version(ipv6, 6):
             messages.extend(self._upsert_record(zone["id"], domain, "AAAA", ipv6, existing))
 
         return messages
@@ -160,6 +166,13 @@ class CloudflareClient:
                 raise CloudflareError(f"Field path '{field_path}' not found in DDNS response.")
 
         return str(value)
+
+    @staticmethod
+    def _is_ip_version(value: str, version: int) -> bool:
+        try:
+            return ipaddress.ip_address(value).version == version
+        except ValueError:
+            return False
 
     def _upsert_record(
         self,

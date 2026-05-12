@@ -70,11 +70,13 @@ def show_record_dialog(
 def show_settings_dialog(
     parent: Gtk.Window,
     config: dict,
+    accounts: list[dict],
+    current_account: str,
     on_submit: Callable[[dict], None],
 ) -> None:
     """Open the settings editor and return the updated config values."""
     dialog = Gtk.Dialog(transient_for=parent, modal=True, title="Settings")
-    dialog.set_default_size(640, 360)
+    dialog.set_default_size(680, 460)
     dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
     dialog.add_button("Save", Gtk.ResponseType.OK)
     box = dialog.get_content_area()
@@ -87,6 +89,18 @@ def show_settings_dialog(
     box.append(grid)
 
     entries: dict[str, Gtk.Entry] = {}
+    account_names = [item["name"] for item in accounts] or [current_account]
+    current_index = account_names.index(current_account) if current_account in account_names else 0
+    account_dropdown = Gtk.DropDown.new_from_strings(account_names)
+    account_dropdown.set_selected(current_index)
+    new_account_entry = Gtk.Entry()
+    new_account_entry.set_placeholder_text("Leave blank to use selected account")
+
+    grid.attach(Gtk.Label(label="Account Profile", xalign=0), 0, 0, 1, 1)
+    grid.attach(account_dropdown, 1, 0, 1, 1)
+    grid.attach(Gtk.Label(label="New Profile Name", xalign=0), 0, 1, 1, 1)
+    grid.attach(new_account_entry, 1, 1, 1, 1)
+
     fields = [
         ("api_token", "Cloudflare API Token"),
         ("account_id", "Cloudflare Account ID"),
@@ -98,19 +112,51 @@ def show_settings_dialog(
     ]
 
     for row, (key, label) in enumerate(fields):
-        grid.attach(Gtk.Label(label=label, xalign=0), 0, row, 1, 1)
+        grid.attach(Gtk.Label(label=label, xalign=0), 0, row + 2, 1, 1)
         entry = Gtk.Entry()
         entry.set_text(str(config.get(key, "")))
         if key == "api_token":
             entry.set_visibility(False)
-        grid.attach(entry, 1, row, 1, 1)
+        grid.attach(entry, 1, row + 2, 1, 1)
         entries[key] = entry
 
     def on_response(_dialog: Gtk.Dialog, response: int) -> None:
         if response == Gtk.ResponseType.OK:
             payload = {key: entry.get_text().strip() for key, entry in entries.items()}
             payload["cache_ttl_seconds"] = int(payload["cache_ttl_seconds"] or "1800")
+            selected = account_dropdown.get_selected_item().get_string()
+            payload["account_profile"] = new_account_entry.get_text().strip() or selected
+            payload["is_new_account"] = bool(new_account_entry.get_text().strip())
             on_submit(payload)
+        dialog.destroy()
+
+    dialog.connect("response", on_response)
+    dialog.present()
+
+
+def show_confirm_dialog(
+    parent: Gtk.Window,
+    title: str,
+    message: str,
+    confirm_label: str,
+    on_confirm: Callable[[], None],
+) -> None:
+    dialog = Gtk.Dialog(transient_for=parent, modal=True, title=title)
+    dialog.set_default_size(420, 140)
+    dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
+    dialog.add_button(confirm_label, Gtk.ResponseType.OK)
+    box = dialog.get_content_area()
+    label = Gtk.Label(label=message, xalign=0)
+    label.set_wrap(True)
+    label.set_margin_top(14)
+    label.set_margin_bottom(14)
+    label.set_margin_start(14)
+    label.set_margin_end(14)
+    box.append(label)
+
+    def on_response(_dialog: Gtk.Dialog, response: int) -> None:
+        if response == Gtk.ResponseType.OK:
+            on_confirm()
         dialog.destroy()
 
     dialog.connect("response", on_response)

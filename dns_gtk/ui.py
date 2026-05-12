@@ -16,7 +16,7 @@ from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 from .actions import AppActions
 from .cloudflare import CloudflareClient
 from .pages import DnsRecordsPage, LogsPage, TunnelsPage
-from .store import AppStore
+from .store import AccountRegistry, AppStore
 from .widgets import attach_copy_menu, ellipsized_label
 
 APP_ID = "cloudflare.dns.dashboard"
@@ -31,7 +31,8 @@ class MainWindow(Gtk.ApplicationWindow):
         self.set_name("cloudflare.dns.dashboard")
         # self.set_icon_name("cloudflare.dns.dashboard")
 
-        self.store = AppStore(Path("data/state.json"))
+        self.account_registry = AccountRegistry(Path("data"))
+        self.store = AppStore(self.account_registry.state_path())
         self.client = self.build_client()
         self.actions = AppActions(self)
         self.selected_zone_id: str | None = None
@@ -93,6 +94,7 @@ class MainWindow(Gtk.ApplicationWindow):
 
         self.tunnels_page = TunnelsPage(
             on_refresh=lambda: self.actions.refresh_tunnels(force=True),
+            on_delete_tunnel=self.actions.delete_selected_tunnel,
             on_select_tunnel=self.actions.select_tunnel,
             on_status=self.set_status,
         )
@@ -147,26 +149,25 @@ class MainWindow(Gtk.ApplicationWindow):
 
         ddns_frame = Gtk.Frame(label="DDNS")
         sidebar.append(ddns_frame)
-        ddns_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        ddns_box.set_margin_top(10)
-        ddns_box.set_margin_bottom(10)
-        ddns_box.set_margin_start(10)
-        ddns_box.set_margin_end(10)
+        ddns_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        ddns_box.set_margin_top(8)
+        ddns_box.set_margin_bottom(8)
+        ddns_box.set_margin_start(8)
+        ddns_box.set_margin_end(8)
         ddns_frame.set_child(ddns_box)
 
         self.ddns_ipv4_label = ellipsized_label("", hexpand=True)
         self.ddns_ipv6_label = ellipsized_label("", hexpand=True)
-        ddns_box.append(self._build_ddns_row("IPv4", "ipv4", self.ddns_ipv4_label))
-        ddns_box.append(self._build_ddns_row("IPv6", "ipv6", self.ddns_ipv6_label))
+        ddns_values = Gtk.Box(spacing=8)
+        ddns_box.append(ddns_values)
+        ddns_values.append(Gtk.Label(label="IPv4", xalign=0))
+        ddns_values.append(self.ddns_ipv4_label)
+        ddns_values.append(Gtk.Label(label="IPv6", xalign=0))
+        ddns_values.append(self.ddns_ipv6_label)
 
-        ddns_actions = Gtk.Box(spacing=6)
-        ddns_box.append(ddns_actions)
-        refresh_ddns = Gtk.Button(label="Refresh DDNS")
-        refresh_ddns.connect("clicked", lambda *_: self.actions.refresh_ddns())
-        ddns_actions.append(refresh_ddns)
-        sync_ddns = Gtk.Button(label="Sync Domain")
+        sync_ddns = Gtk.Button(label="Sync")
         sync_ddns.connect("clicked", lambda *_: self.actions.refresh_ddns(sync_domain=True))
-        ddns_actions.append(sync_ddns)
+        ddns_box.append(sync_ddns)
 
         nav_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         sidebar.append(nav_box)
@@ -202,6 +203,19 @@ class MainWindow(Gtk.ApplicationWindow):
             self.selected_zone_id = zones[0]["id"]
             self.show_page("dns")
             self.render_dns_records()
+        else:
+            self.render_dns_records()
+
+    def reload_account(self) -> None:
+        self.store = AppStore(self.account_registry.state_path())
+        self.client = self.build_client()
+        self.selected_zone_id = None
+        self.selected_tunnel_id = None
+        self.selected_records.clear()
+        self.ddns_reveal = {"ipv4": False, "ipv6": False}
+        self._load_cached_state()
+        self.actions.refresh_zones_if_needed()
+        self.actions.refresh_tunnels_if_needed()
 
     def show_page(self, name: str) -> None:
         self.stack.set_visible_child_name(name)

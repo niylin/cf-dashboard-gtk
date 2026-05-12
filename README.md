@@ -27,12 +27,12 @@ python3 app.py
 - Cloudflare Account ID
 - DDNS 域名与 IP 查询接口
 
-状态会写入本地 `data/state.json`
+状态会按账户 profile 写入本地 `data/accounts/<profile>/state.json`，当前 profile 记录在 `data/accounts.json`
 
 ## 减少请求的实现
 
 - Zones、DNS Records、Tunnels、Tunnel Details 都带 TTL 缓存
 - 切换列表时优先显示本地缓存，再按需刷新
 - 搜索在本地完成，不触发网络请求
-- DDNS 仅在手动点击刷新时请求 IPv4/IPv6 接口
+- DDNS 仅在手动点击 Sync 时请求已配置的 IPv4/IPv6 接口
 - Tunnel 详情只在选中具体 Tunnel 时请求

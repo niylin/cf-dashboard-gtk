@@ -155,6 +155,7 @@ class TunnelsPage(Gtk.Box):
         self,
         *,
         on_refresh: Callable[[], None],
+        on_delete_tunnel: Callable[[], None],
         on_select_tunnel: Callable[[str], None],
         on_status: Callable[[str], None],
     ) -> None:
@@ -180,6 +181,10 @@ class TunnelsPage(Gtk.Box):
         refresh = Gtk.Button(label="Refresh Tunnels")
         refresh.connect("clicked", lambda *_: on_refresh())
         header.append(refresh)
+
+        delete = Gtk.Button(label="Delete Tunnel")
+        delete.connect("clicked", lambda *_: on_delete_tunnel())
+        header.append(delete)
 
         paned = Gtk.Paned.new(Gtk.Orientation.HORIZONTAL)
         paned.set_vexpand(True)
